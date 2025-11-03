@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 Tomato Clicker</title>
+<style>
+  body { font-family: sans-serif; text-align: center; background: #ffebcd; color: #333; overflow: hidden;}
+  h1 { color: #c00; }
+  #container { position: relative; display: inline-block; }
+  #tomato { font-size: 100px; cursor: pointer; transition: transform 0.1s; position: relative; z-index: 1; }
+  #finger { position: absolute; font-size: 50px; opacity: 0; transform: scale(1); transition: transform 0.2s ease, opacity 0.2s ease; pointer-events: none; z-index: 2; }
+  .stats, .upgrades { margin: 20px; }
+  button { margin: 5px; padding: 10px; font-size: 16px; border-radius: 8px; cursor: pointer; }
+  .upgrade { background: #ff6666; color: white; border: none; }
+</style>
+</head>
+<body>
+
+<h1>🍅 Tomato Clicker</h1>
+<div id="container">
+  <div id="tomato">🍅</div>
+  <div id="finger">👉</div>
+</div>
+
+<p>Clicks: <span id="clicks">0</span> | Money: $<span id="money">0</span></p>
+
+<div class="upgrades">
+  <button class="upgrade" id="upgradeClick">Upgrade Click (+1 per click) - $10</button>
+  <button class="upgrade" id="upgradeMoney">Upgrade Money (+$1 per click) - $20</button>
+  <button class="upgrade" id="upgradeAutoClicker">Auto-Clicker LVL 1 - 10s - $50</button>
+  <button class="upgrade" id="resetSave">Reset Save</button>
+</div>
+
+<audio id="clickSFX" src="https://www.soundjay.com/button/sounds/button-16.mp3" preload="auto"></audio>
+
+<script>
+let clicks = 0;
+let money = 0;
+let clickPower = 1;
+let moneyPerClick = 1;
+let autoClickerLevel = 0;
+let autoClickerInterval;
+
+const container = document.getElementById("container");
+const tomato = document.getElementById("tomato");
+const finger = document.getElementById("finger");
+const clickSFX = document.getElementById("clickSFX");
+clickSFX.volume = 1;
+
+const autoClickLevels = [
+  {speed: 10000, cost: 50}, {speed: 9000, cost: 250}, {speed: 8000, cost: 500},
+  {speed: 7000, cost: 1000}, {speed: 6000, cost: 2000}, {speed: 5000, cost: 3000},
+  {speed: 4000, cost: 4000}, {speed: 3000, cost: 5000}, {speed: 2000, cost: 10000},
+  {speed: 1000, cost: 20000}, {speed: 800, cost: 25000}, {speed: 600, cost: 50000},
+  {speed: 400, cost: 100000}, {speed: 200, cost: 250000}, {speed: 100, cost: 1000000},
+];
+
+// Load saved game
+function loadGame() {
+  const saved = JSON.parse(localStorage.getItem("tomatoClickerSave"));
+  if(saved) {
+    clicks = saved.clicks || 0;
+    money = saved.money || 0;
+    clickPower = saved.clickPower || 1;
+    moneyPerClick = saved.moneyPerClick || 1;
+    autoClickerLevel = saved.autoClickerLevel || 0;
+    updateStats();
+    if(autoClickerLevel > 0) startAutoClicker();
+  }
+}
+
+// Save game
+function saveGame() {
+  const saveData = { clicks, money, clickPower, moneyPerClick, autoClickerLevel };
+  localStorage.setItem("tomatoClickerSave", JSON.stringify(saveData));
+}
+
+// Reset save
+document.getElementById("resetSave").onclick = () => {
+  if(confirm("Are you sure you want to reset all progress?")) {
+    localStorage.removeItem("tomatoClickerSave");
+    location.reload();
+  }
+}
+
+// Update stats
+function updateStats() {
+  document.getElementById("clicks").textContent = clicks;
+  document.getElementById("money").textContent = money;
+}
+
+// Animate tomato
+function animateTomato() {
+  tomato.style.transform = "scale(1.2)";
+  setTimeout(() => { tomato.style.transform = "scale(1)"; }, 100);
+}
+
+// Manual click
+tomato.onclick = () => {
+  clicks += clickPower;
+  money += moneyPerClick;
+  updateStats();
+  animateTomato();
+  saveGame();
+}
+
+// Upgrade click power
+document.getElementById("upgradeClick").onclick = () => {
+  if(money >= 10){
+    money -= 10;
+    clickPower += 1;
+    document.getElementById("upgradeClick").textContent = `Upgrade Click (+1 per click) - $${10 + clickPower*5}`;
+    updateStats();
+    saveGame();
+  }
+}
+
+// Upgrade money per click
+document.getElementById("upgradeMoney").onclick = () => {
+  if(money >= 20){
+    money -= 20;
+    moneyPerClick += 1;
+    document.getElementById("upgradeMoney").textContent = `Upgrade Money (+$1 per click) - $${20 + moneyPerClick*10}`;
+    updateStats();
+    saveGame();
+  }
+}
+
+// Upgrade auto-clicker
+document.getElementById("upgradeAutoClicker").onclick = () => {
+  if(autoClickerLevel >= autoClickLevels.length) return;
+  let nextLevel = autoClickLevels[autoClickerLevel];
+  if(money >= nextLevel.cost){
+    money -= nextLevel.cost;
+    autoClickerLevel += 1;
+    updateStats();
+    startAutoClicker();
+    if(autoClickerLevel < autoClickLevels.length){
+      let lvl = autoClickLevels[autoClickerLevel];
+      document.getElementById("upgradeAutoClicker").textContent = `Auto-Clicker LVL ${autoClickerLevel+1} - ${lvl.speed/1000}s - $${lvl.cost}`;
+    } else {
+      document.getElementById("upgradeAutoClicker").textContent = "Auto-Clicker MAX LEVEL";
+    }
+    saveGame();
+  }
+}
+
+// Start/restart auto-clicker
+function startAutoClicker() {
+  if(autoClickerInterval) clearInterval(autoClickerInterval);
+  let speed = autoClickLevels[autoClickerLevel-1].speed;
+  autoClickerInterval = setInterval(() => {
+    clicks += clickPower;
+    money += 1;
+    updateStats();
+    playFingerClick();
+    saveGame();
+  }, speed);
+}
+
+// Finger click animation on tomato
+function playFingerClick() {
+  const tomatoRect = tomato.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const targetX = tomatoRect.left - containerRect.left + tomatoRect.width/2 - 25;
+  const targetY = tomatoRect.top - containerRect.top + tomatoRect.height/2 - 25;
+
+  finger.style.transition = "none";
+  finger.style.left = targetX + "px";
+  finger.style.top = targetY + "px";
+  finger.style.opacity = 1;
+  finger.style.transform = "scale(1)";
+
+  setTimeout(() => {
+    finger.style.transition = "transform 0.15s ease";
+    finger.style.transform = "scale(0.8)"; // tap effect
+    clickSFX.currentTime = 0;
+    clickSFX.play();
+  }, 50);
+
+  setTimeout(() => {
+    finger.style.transition = "transform 0.2s ease, opacity 0.2s ease";
+    finger.style.transform = "scale(1)";
+    finger.style.opacity = 0;
+  }, 300);
+}
+
+// Load game on start
+loadGame();
+</script>
+</body>
+</html>
